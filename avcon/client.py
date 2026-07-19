@@ -586,12 +586,8 @@ class DenonAVR:
 
     def volume_set(self, level: int, zone: int = 1) -> None:
         """Set absolute volume level (0-98, half-step with 5 suffix e.g. 335=-46.5dB)."""
-        if zone == 1:
-            self._command(f"MV{level:02d}")
-        elif zone == 2:
-            self._command(f"Z2{level:02d}")
-        else:
-            self._command(f"Z3{level:02d}")
+        prefix = {1: "MV", 2: "Z2", 3: "Z3"}[zone]
+        self._command(f"{prefix}{level:02d}")
 
     def mute_on(self, zone: int = 1) -> None:
         """Enable mute."""
@@ -605,12 +601,8 @@ class DenonAVR:
 
     def select_source(self, source: str, zone: int = 1) -> None:
         """Select input source (e.g. 'BD', 'SAT/CBL', 'MPLAY')."""
-        if zone == 1:
-            self._command(f"SI{source}")
-        elif zone == 2:
-            self._command(f"Z2{source}")
-        else:
-            self._command(f"Z3{source}")
+        prefix = {1: "SI", 2: "Z2", 3: "Z3"}[zone]
+        self._command(f"{prefix}{source}")
 
     def select_surround_mode(self, mode: str) -> None:
         """Select surround mode (e.g. 'DOLBY ATMOS', 'STEREO', 'AUTO')."""

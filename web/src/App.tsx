@@ -8,10 +8,8 @@ import { PowerControl } from './components/PowerControl'
 import { VolumeControl } from './components/VolumeControl'
 import { SourceSelector } from './components/SourceSelector'
 import { SurroundModeSelector } from './components/SurroundModeSelector'
-import { AudioInfoPanel } from './components/AudioInfoPanel'
-import { VideoInfoPanel } from './components/VideoInfoPanel'
-import { SpeakerGrid } from './components/SpeakerGrid'
-import { SignalGrid } from './components/SignalGrid'
+import { InfoPanel } from './components/InfoPanel'
+import { ChannelGrid } from './components/ChannelGrid'
 
 function ZoneCard({
   label,
@@ -115,10 +113,26 @@ export default function App() {
       {/* オーディオ / ビデオ情報 */}
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <AudioInfoPanel audio={status.audio} />
+          <InfoPanel
+            title="オーディオ情報"
+            rows={[
+              ['入力', status.audio.input_mode],
+              ['信号', status.audio.signal],
+              ['出力', status.audio.output],
+              ['サウンド', status.audio.sound],
+              ['サンプルレート', status.audio.sample_rate],
+            ]}
+          />
         </section>
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <VideoInfoPanel video={status.video} />
+          <InfoPanel
+            title="ビデオ情報"
+            rows={[
+              ['HDMI入力', status.video.hdmi_in],
+              ['HDMI出力', status.video.hdmi_out],
+              ['出力モード', status.video.output],
+            ]}
+          />
         </section>
       </div>
 
@@ -130,10 +144,10 @@ export default function App() {
       {/* スピーカー / シグナル グリッド */}
       <div className="grid gap-6 md:grid-cols-2">
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <SpeakerGrid speakers={status.active_speaker} />
+          <ChannelGrid title="アクティブスピーカー" channels={status.active_speaker} activeColor="emerald" />
         </section>
         <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-          <SignalGrid signals={status.input_signal} />
+          <ChannelGrid title="入力信号" channels={status.input_signal} activeColor="blue" />
         </section>
       </div>
     </Layout>

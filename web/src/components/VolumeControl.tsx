@@ -16,9 +16,6 @@ export function VolumeControl({
   const db = volume.volume - 80
   const dbStr = db <= -80 ? '---' : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
 
-  // スライダー: 0〜98 (APIスケール)
-  const sliderValue = volume.volume
-
   return (
     <div className="flex items-center gap-3">
       <button
@@ -32,7 +29,7 @@ export function VolumeControl({
         min={0}
         max={98}
         step={0.5}
-        value={sliderValue}
+        value={volume.volume}
         onChange={(e) =>
           send(() => setVolume(zone, parseFloat(e.target.value)))
         }

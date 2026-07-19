@@ -63,16 +63,22 @@ def _call(fn: Any, *args: Any, **kwargs: Any) -> Any:
 @app.get("/api/status")
 def get_status() -> dict:
     """全ゾーンステータス集約（メインポーリング用）。"""
-    power = _call(_avr.get_all_zone_power)
-    volume = _call(_avr.get_all_zone_volume)
-    mute = _call(_avr.get_all_zone_mute)
-    source = _call(_avr.get_all_zone_source)
-    surround = _call(_avr.get_surround_mode)
-    audio = _call(_avr.get_audio_info)
-    video = _call(_avr.get_video_info)
-    input_signal = _call(_avr.get_input_signal)
-    active_speaker = _call(_avr.get_active_speaker)
-    friendly_name = _call(_avr.get_friendly_name)
+    with _lock:
+        try:
+            power = _avr.get_all_zone_power()
+            volume = _avr.get_all_zone_volume()
+            mute = _avr.get_all_zone_mute()
+            source = _avr.get_all_zone_source()
+            surround = _avr.get_surround_mode()
+            audio = _avr.get_audio_info()
+            video = _avr.get_video_info()
+            input_signal = _avr.get_input_signal()
+            active_speaker = _avr.get_active_speaker()
+            friendly_name = _avr.get_friendly_name()
+        except DenonAPIError as e:
+            raise HTTPException(status_code=502, detail=str(e))
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=f"AVR通信エラー: {e}")
 
     return {
         "friendly_name": friendly_name,
@@ -183,8 +189,7 @@ def set_mute(req: MuteRequest) -> dict:
     else:
         # トグル: 現在の状態を確認して反転
         mute = _call(_avr.get_all_zone_mute)
-        zone_key = f"zone{req.zone}"
-        current = getattr(mute, zone_key, False)
+        current = {1: mute.zone1, 2: mute.zone2, 3: mute.zone3}.get(req.zone, False)
         if current:
             _call(_avr.mute_off, req.zone)
         else:
