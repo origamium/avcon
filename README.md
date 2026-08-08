@@ -12,8 +12,12 @@ cp .env.example .env  # D_AVAMP_IP を設定
 ## 使い方
 
 ```bash
-uv run python main.py
+uv run python main.py                # 導通チェック
+uv run python tools/probe_all.py     # 全データソース読み取りスナップショット収集
 ```
+
+サーバー起動後は `/api/snapshot`(全量・数十秒)と `/api/capabilities`
+(Deviceinfo 機能カタログ)でも取得できます。
 
 ## curl で導通チェック
 
@@ -32,6 +36,23 @@ curl -s http://192.168.1.23:8080/goform/formMainZone_MainZoneXmlStatusLite.xml \
 |------|------|
 | `ON` | 電源オン |
 | `OFF` | スタンバイ状態 |
+
+## HomeKit 連携
+
+Apple Home / Siri からメインゾーンを操作できます(電源・入力切替・音量・ミュート・任意でサラウンドモード)。
+
+```bash
+# .env に追記
+HOMEKIT_ENABLED=1
+HOMEKIT_SOUND_MODES=Stereo,Dolby Digital   # 省略可。Web UI のサラウンドモードボタンと同じ表示名で指定
+```
+
+サーバー起動後、ターミナルに表示される QR コード(または Web UI のカード)をホーム App の「アクセサリを追加」でスキャンしてください。「認定されていないアクセサリ」の警告が出ますが想定どおりです。
+
+- **音量**: TV タイルではなくコントロールセンターのリモコン UI、または同居する「音量」ライトのスライダー(0-98 の絶対音量)で調整します。Siri で「アンプの音量を40にして」も使えます
+- **サラウンドモード**: `HOMEKIT_SOUND_MODES` で指定した名前がスイッチとして並びます。信号によって選べないモードは自動で元に戻ります
+- **再ペア**: ホーム App からアクセサリを削除し、**かつ** `HOMEKIT_STATE`(既定 `homekit.state`)を削除してからサーバーを再起動してください
+- 開発時の `--reload` はリロードのたびに mDNS が再登録され iOS 側が一時的に「応答なし」になるため、コード変更中は `HOMEKIT_ENABLED=0` を推奨します
 
 ## ドキュメント
 

@@ -390,3 +390,9 @@ cython_debug/
 #  option (not recommended) you can uncomment the following to ignore the entire idea folder.
 #.idea/
 
+
+# 実機収集スナップショット(SSID・シリアル番号等を含むため追跡しない)
+samples/
+
+# HomeKit ペアリング鍵を含むため追跡しない
+homekit.state

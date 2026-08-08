@@ -65,6 +65,14 @@ export interface SourceEntry {
   display_name: string
 }
 
+export interface HomeKitInfo {
+  enabled: boolean
+  running?: boolean
+  paired?: boolean | null
+  pincode?: string | null
+  setup_uri?: string | null
+}
+
 export interface AVRStatus {
   friendly_name: string
   power: ZonePower

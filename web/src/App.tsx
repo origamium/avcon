@@ -10,6 +10,7 @@ import { SourceSelector } from './components/SourceSelector'
 import { SurroundModeSelector } from './components/SurroundModeSelector'
 import { InfoPanel } from './components/InfoPanel'
 import { ChannelGrid } from './components/ChannelGrid'
+import { HomeKitCard } from './components/HomeKitCard'
 
 function ZoneCard({
   label,
@@ -150,6 +151,8 @@ export default function App() {
           <ChannelGrid title="入力信号" channels={status.input_signal} activeColor="blue" />
         </section>
       </div>
+
+      <HomeKitCard />
     </Layout>
   )
 }

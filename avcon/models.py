@@ -210,12 +210,26 @@ class SoundModeEntry:
 
 @dataclass
 class SurroundParameter:
-    """GetSurroundParameter response."""
+    """GetSurroundParameter response.
+
+    Empty string means the parameter is inactive (control=0) in the
+    current sound mode.
+    """
 
     center_image: str
     dimension: str
     center_width: str
     panorama: str
+    # 実機プローブで解明した追加パラメータ (2026-07)
+    cinema_eq: str = ""
+    loudness: str = ""
+    dyn_comp: str = ""
+    dialog_control: str = ""
+    lfe: str = ""
+    imax: str = ""
+    auro3d_mode: str = ""
+    delay_time: str = ""
+    room_size: str = ""
 
 
 @dataclass
@@ -226,6 +240,8 @@ class AudysseySettings:
     ref_level_offset: int
     dynamic_vol: int
     multeq: int
+    # 実機プローブで解明した第5パラメータ audysseylfc (2026-07)
+    audyssey_lfc: int = 0
 
 
 @dataclass
@@ -235,3 +251,25 @@ class NetworkInfo:
     dhcp: str
     ssid: str
     connection: str
+
+
+@dataclass
+class DeviceCapabilities:
+    """Parsed Deviceinfo.xml capability catalog.
+
+    setup/operation: {機能名: {control, disp_name, func_name, values(enum),
+    range, commands, functions, sub}}. zones: ゾーン別能力(音量上限・
+    ソース一覧・ショートカット等)。
+    """
+
+    basics: dict[str, str]
+    setup: dict[str, dict]
+    operation: dict[str, dict]
+    zones: list[dict]
+
+    def enum_map(self, func: str, sub: str | None = None) -> dict[str, str]:
+        """Return {CmdNo: DispName} decode map for a setup function."""
+        node = self.setup.get(func, {})
+        if sub:
+            node = node.get("sub", {}).get(sub, {})
+        return {v["no"]: v["name"] for v in node.get("values", [])}

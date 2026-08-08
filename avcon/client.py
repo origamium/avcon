@@ -13,6 +13,7 @@ from avcon.models import (
     AudysseySettings,
     AutoStandby,
     ChannelLevel,
+    DeviceCapabilities,
     DeviceInfo,
     EcoSettings,
     NetworkInfo,
@@ -421,24 +422,39 @@ class DenonAVR:
         return (genre, modes)
 
     def get_surround_parameter(self) -> SurroundParameter:
-        """Fetch surround DSP parameters."""
+        """Fetch surround DSP parameters (13 params resolved by probing)."""
         root = self._post_param(
             "GetSurroundParameter",
-            ["centerimage", "dimension", "centerwidth", "panorama"],
+            ["centerimage", "dimension", "centerwidth", "panorama",
+             "cinemaeq", "loudness", "dyncomp", "dialogcontrol", "lfe",
+             "imax", "auro3dmode", "delaytime", "roomsize"],
         )
         params = parse_params(root)
+
+        def _val(key: str) -> str:
+            return params.get(key, ("", 0))[0]
+
         return SurroundParameter(
-            center_image=params.get("centerimage", ("", 0))[0],
-            dimension=params.get("dimension", ("", 0))[0],
-            center_width=params.get("centerwidth", ("", 0))[0],
-            panorama=params.get("panorama", ("", 0))[0],
+            center_image=_val("centerimage"),
+            dimension=_val("dimension"),
+            center_width=_val("centerwidth"),
+            panorama=_val("panorama"),
+            cinema_eq=_val("cinemaeq"),
+            loudness=_val("loudness"),
+            dyn_comp=_val("dyncomp"),
+            dialog_control=_val("dialogcontrol"),
+            lfe=_val("lfe"),
+            imax=_val("imax"),
+            auro3d_mode=_val("auro3dmode"),
+            delay_time=_val("delaytime"),
+            room_size=_val("roomsize"),
         )
 
     def get_audyssey(self) -> AudysseySettings:
-        """Fetch Audyssey settings."""
+        """Fetch Audyssey settings (incl. LFC, resolved by probing)."""
         root = self._post_param(
             "GetAudyssey",
-            ["dynamiceq", "reflevoffset", "dynamicvol", "multeq"],
+            ["dynamiceq", "reflevoffset", "dynamicvol", "multeq", "audysseylfc"],
         )
         params = parse_params(root)
 
@@ -451,6 +467,7 @@ class DenonAVR:
             ref_level_offset=_int("reflevoffset"),
             dynamic_vol=_int("dynamicvol"),
             multeq=_int("multeq"),
+            audyssey_lfc=_int("audysseylfc"),
         )
 
     def get_audyssey_info(self) -> dict[str, str]:
@@ -553,6 +570,156 @@ class DenonAVR:
         root = self._post_param("GetUpdateInfo", ["status"])
         params = parse_params(root)
         return {k: v[0] for k, v in params.items()}
+
+    # --- AppCommand0300 読み取り (実機プローブで解明したコマンド, 2026-07) ---
+
+    def _opt_int(self, params: dict[str, tuple[str, int]], key: str) -> int | None:
+        """Return int value, or None when inactive (control=0 / empty)."""
+        entry = params.get(key)
+        if entry is None or entry[1] == 0 or not entry[0]:
+            return None
+        return int(entry[0])
+
+    def get_dialog_enhancer(self) -> int | None:
+        """Fetch Dialog Enhancer mode. 0=OFF, 1=Low, 2=Medium, 3=High."""
+        root = self._post_param("GetDialogEnhancer", ["mode"])
+        return self._opt_int(parse_params(root), "mode")
+
+    def get_eq_speaker_selection(self) -> int | None:
+        """Fetch GraphicEQ speaker selection. 1=L/R, 2=Each, 3=All."""
+        root = self._post_param("GetEQSetting", ["speakerselection"])
+        return self._opt_int(parse_params(root), "speakerselection")
+
+    def get_eq_curve_copy(self) -> int | None:
+        """Fetch EQ curve copy availability (GetEQOtherFunc)."""
+        root = self._post_param("GetEQOtherFunc", ["curvecopy"])
+        return self._opt_int(parse_params(root), "curvecopy")
+
+    def get_setup_lock(self) -> bool:
+        """Fetch setup lock state. True = locked."""
+        root = self._post_param("GetSetupLock", ["lock"])
+        params = parse_params(root)
+        return params.get("lock", ("0", 0))[0] == "1"
+
+    def get_input_select_mode(self) -> int | None:
+        """Fetch input mode. 0=No Input, 1=Auto, 2=HDMI, 3=Digital, 4=Analog,
+        5=7.1CH IN, 6=ARC, 7=eARC."""
+        root = self._post_param("GetInputSelect", ["inputmode"])
+        return self._opt_int(parse_params(root), "inputmode")
+
+    def get_eq_parameter(self) -> dict[str, str]:
+        """Fetch graphic EQ band values. Keys are band numbers ('1'-'9')."""
+        root = self._post_param("GetEQParameter", ["eqparamall"])
+        params = parse_params(root)
+        return {k: v[0] for k, v in params.items()}
+
+    def get_eq_adjust_channels(self) -> str | None:
+        """Fetch EQ adjust target channel state (GetEQAdjustChList)."""
+        root = self._post_param("GetEQAdjustChList", ["adjustch"])
+        params = parse_params(root)
+        entry = params.get("adjustch")
+        return entry[0] if entry and entry[0] else None
+
+    def get_resolution_hdmi_list(self) -> dict[str, tuple[str, int]]:
+        """Fetch HDMI resolution list state. control=0 = scaler disabled."""
+        root = self._post_param(
+            "GetResolutionHDMIList", ["resolution", "hdmiresolution", "resolutionlist"],
+        )
+        return parse_params(root)
+
+    def get_resolution_analog_list(self) -> dict[str, tuple[str, int]]:
+        """Fetch analog resolution list state. control=0 = scaler disabled."""
+        root = self._post_param(
+            "GetResolutionAnalogList", ["resolutionanalog", "resolutionlist"],
+        )
+        return parse_params(root)
+
+    # --- Deviceinfo.xml 全解析 ---
+
+    def get_device_capabilities(self) -> DeviceCapabilities:
+        """Fetch and parse the full Deviceinfo.xml capability catalog.
+
+        Provides enum decode maps (CmdNo -> DispName), value ranges,
+        supported command lists and per-zone capabilities.
+        """
+        root = self._get("/goform/Deviceinfo.xml")
+        basics = {t.tag: (t.text or "").strip() for t in root
+                  if not list(t) and t.tag != "DeviceCapabilities"}
+        setup_el = root.find("DeviceCapabilities/Setup")
+        setup = {el.tag: self._parse_capability(el) for el in setup_el} if setup_el is not None else {}
+        op_el = root.find("DeviceCapabilities/Operation")
+        operation = {el.tag: self._parse_capability(el) for el in op_el} if op_el is not None else {}
+        zones = [self._parse_zone_capability(zc)
+                 for zc in root.findall("DeviceZoneCapabilities")]
+        return DeviceCapabilities(basics=basics, setup=setup, operation=operation, zones=zones)
+
+    _CAP_META_TAGS = frozenset({
+        "Control", "DispName", "FuncName", "List", "Commands", "Functions",
+        "MinValue", "MaxValue", "DefaultValue", "Step", "StepValue",
+        "MinRange", "MaxRange",
+    })
+
+    def _parse_capability(self, el: ET.Element) -> dict:
+        """Parse one capability node into {control, values, range, commands, sub...}."""
+        d: dict = {"control": el.findtext("Control"),
+                   "disp_name": el.findtext("DispName"),
+                   "func_name": el.findtext("FuncName")}
+        values = [{"name": (v.findtext("DispName") or "").strip(),
+                   "no": (v.findtext("CmdNo") or "").strip()}
+                  for v in el.findall("List/Value")]
+        if values:
+            d["values"] = values
+        rng = {k: el.findtext(t) for k, t in
+               [("min", "MinValue"), ("max", "MaxValue"), ("default", "DefaultValue"),
+                ("step", "Step"), ("step2", "StepValue"),
+                ("min2", "MinRange"), ("max2", "MaxRange")]}
+        rng = {k: v for k, v in rng.items() if v is not None}
+        if rng:
+            d["range"] = rng
+        cmds = el.find("Commands")
+        if cmds is not None:
+            d["commands"] = {c.tag: {"ver": c.get("ver"), "enabled": (c.text or "").strip()}
+                             for c in cmds}
+        funcs = el.find("Functions")
+        if funcs is not None:
+            d["functions"] = {c.tag: (c.text or "").strip() for c in funcs if not list(c)}
+        subs = {}
+        for child in el:
+            if child.tag in self._CAP_META_TAGS:
+                continue
+            if any(child.find(t) is not None for t in ("FuncName", "Control", "List")):
+                subs[child.tag] = self._parse_capability(child)
+        if subs:
+            d["sub"] = subs
+        return {k: v for k, v in d.items() if v is not None}
+
+    def _parse_zone_capability(self, zc: ET.Element) -> dict:
+        """Parse one DeviceZoneCapabilities node."""
+        z: dict = {"zone": zc.findtext("Zone/No")}
+        vol = zc.find("Volume")
+        if vol is not None:
+            z["volume"] = {"control": vol.findtext("Control"),
+                           "max": vol.findtext("MaxValue"),
+                           "step": vol.findtext("StepValue"),
+                           "default_max": vol.findtext("DefaultMaxVolumeValue")}
+        src = zc.find("InputSource/List")
+        if src is not None:
+            z["sources"] = [{"func_name": s.findtext("FuncName"),
+                             "default_name": (s.findtext("DefaultName") or "").strip(),
+                             "icon": s.findtext("IconId")} for s in src.findall("Source")]
+        sc = zc.find("ShortcutControl/EntryList")
+        if sc is not None:
+            z["shortcuts"] = [{"category": e.findtext("Category"),
+                               "func_name": e.findtext("FuncName"),
+                               "title": (e.findtext("DispName") or "").strip()}
+                              for e in sc.findall("Shortcut")]
+        setup_z = zc.find("Setup")
+        if setup_z is not None:
+            z["setup"] = {el.tag: self._parse_capability(el) for el in setup_z}
+        op_z = zc.find("Operation")
+        if op_z is not None:
+            z["operation"] = {el.tag: self._parse_capability(el) for el in op_z}
+        return z
 
     # --- 制御コマンド (formiPhoneAppDirect.xml) ---
 

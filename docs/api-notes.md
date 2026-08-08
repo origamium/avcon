@@ -173,3 +173,74 @@ AVC-A110 (CommApiVers 0301) で 403 を返すエンドポイント:
 - `GET /goform/formNetAudio_StatusXmlInfo.xml`
 - `GET /goform/formMoviePlayer_MoviePlayerXml.xml`
 - `POST /goform/AppCommand0301.xml`
+
+---
+
+## 追加データソース（2026-07 実機調査で確認）
+
+ポート 8080 以外にも以下の読み取り経路がある。すべて実機 AVC-A110 で動作確認済み。
+
+### ポート一覧
+
+| ポート | プロトコル | 内容 |
+|--------|-----------|------|
+| 23 | telnet | 公式制御プロトコル（公式アプリ経路）。`?` 照会でステータス取得 |
+| 1255 | HEOS CLI (TCP/JSON) | `heos://player/get_*` 等の読み取りコマンド |
+| 1256 | 独自バイナリ | Audyssey MultEQ Editor 用（未解析） |
+| 8080 | HTTP | 本書メインの XML API |
+| 10443 | HTTPS (自己署名) | セットアップ Web UI + ajax get_config API |
+| 60006 | HTTP (UPnP) | ディスクリプタ群（シリアル番号・サービス一覧） |
+
+### 10443 ajax API — `GET /ajax/<section>/get_config?type=N`
+
+セットアップ Web UI が使う読み取り API。**AppCommand では取れない設定領域**
+（スピーカー距離・クロスオーバー・アンプアサイン・入力端子アサイン・
+ネットワーク詳細・ファームウェア情報等）を XML で返す。
+
+- section: `globals` / `home` / `audio` / `video` / `inputs` / `speakers` / `network` / `general`
+- type 番号は Web UI の JS（`*ServerInterface.js` の `CONFIG_*` 定数）から抽出
+- 検証済み type 一覧はコード `avcon/setupapi.py` の `WORKING_TYPES` が正
+- **注意（ハング）**: `speakers` type 15-19（SpeakerLayout 等）と `network` type 3、
+  `general` type 19-21、`account` 系は応答せずサーバーを数十秒ハングさせる。
+  ハング後は他 type も巻き添えでタイムアウトするため、45 秒程度の冷却が必要
+- リクエスト間隔 0.4 秒程度を空けること（連続で叩くと web サーバーが息切れする）
+- 4xx/5xx を返す type は現在状態で無効なだけの場合がある（例: `network/Connection` は
+  接続方式によって 400）
+
+### telnet (23) — 照会コマンド
+
+公式「DENON AVR control protocol」準拠。**同時 1 接続制限**あり（公式アプリ
+接続中は接続拒否される）。改行は CR。
+
+- 実機で応答確認済みの照会 74 種は `avcon/telnet.py` の `DEFAULT_QUERIES` が正
+- 代表例: `PW?` `MV?`（MVMAX 含む）`CV?`（17ch レベル）`SSSPC ?`（18 スピーカー構成）
+  `SSINFFRM ?`（**ファームウェアバージョン** — 0300 の GetFirmware 不通の代替）
+  `SSINFSIGRES ?`（入出力解像度）`SSQSNZMA ?`（クイックセレクト名）
+- **応答はイベントストリームと混線する**ため、行の帰属は順序でなく
+  プレフィックス（`MV` → `MV435` / `MVMAX 70`）で判定すること
+- 無応答照会は状態依存（例: `PSMDAX ?` はロッシー音源時のみ、`PSVSS ?` は
+  対応サウンドモード時のみ）
+
+### UPnP (60006)
+
+- ルートディスクリプタ: `GET /upnp/desc/aios_device/aios_device.xml`
+- シリアル番号・UDN・`X_AudysseyPort`(1256)・`X_WebAPIPort`(8080) 等を含む
+- サービス 10 種（AVTransport / RenderingControl / denon 独自 ZoneControl,
+  GroupControl, ErrorHandler, ACT 等）。各 SCPD XML も取得可能
+
+### HEOS CLI (1255)
+
+TCP 接続し `heos://player/get_players` 等を CRLF 送信、JSON 1 行応答。
+読み取りに使えるもの: `system/heart_beat`, `player/get_players`,
+`player/get_play_state`, `player/get_now_playing_media`, `player/get_volume`,
+`player/get_mute`, `player/get_play_mode`（いずれも `?pid=` 必須）。
+
+### 一括収集
+
+上記全ソースの読み取りスナップショットは以下で取得できる:
+
+```bash
+uv run python tools/probe_all.py            # samples/probe_<timestamp>/ に出力
+curl localhost:8000/api/snapshot            # サーバー API（数十秒かかる）
+curl localhost:8000/api/capabilities        # Deviceinfo.xml 機能カタログ
+```

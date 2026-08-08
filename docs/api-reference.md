@@ -26,9 +26,21 @@
 
 ## GET エンドポイント
 
-### `GET /goform/Deviceinfo.xml` — デバイス情報
+### `GET /goform/Deviceinfo.xml` — デバイス情報 / 機能カタログ
 
-デバイスの基本情報と対応コマンド一覧を返す（約 68KB）。
+デバイスの基本情報と**機能カタログ全体**を返す（約 68KB）。基本 3 フィールド
+以外に以下が含まれる（2026-07 全解析。パーサは `avcon/client.py` の
+`get_device_capabilities()`）:
+
+- `DeviceCapabilities/Setup` — 全 40 機能の定義。各機能に:
+  - `Commands` — その機能で使える正式 Get/Set コマンド名（**0300 コマンドの
+    正式サポート一覧はここから導出できる。Get 系は計 35 個**）
+  - `List/Value/(DispName, CmdNo)` — **数値→表示名のデコード辞書**
+    （例: Audyssey MultEq `3`→`Reference`, `2`→`L/R Bypass`, `1`→`Flat`, `0`→`Off`）
+  - `MinValue/MaxValue/DefaultValue/Step` — 値域
+- `DeviceCapabilities/Operation` — Clock / AllZonePower / AllZoneMute / Favorites
+- `DeviceZoneCapabilities` ×3 — ゾーン別能力: 音量上限(98.0, step 0.5)・
+  入力ソース 18 種一覧・ショートカット 21 種・QuickSelect 構成等
 
 **レスポンス例（抜粋）**:
 ```xml
@@ -36,6 +48,15 @@
   <ModelName>AVC-A110</ModelName>
   <MacAddress>XXXXXXXXXXXX</MacAddress>
   <CommApiVers>0301</CommApiVers>
+  <DeviceCapabilities>
+    <Setup>
+      <DialogEnhancer>
+        <List><Value><DispName>High</DispName><CmdNo>3</CmdNo></Value>...</List>
+        <Commands><GetDialogEnhancer ver="1">1</GetDialogEnhancer>...</Commands>
+      </DialogEnhancer>
+      ...
+    </Setup>
+  </DeviceCapabilities>
 </Device_Info>
 ```
 
@@ -1102,7 +1123,10 @@ L/R チャンネルレベルの状態を返す。
 
 サラウンドパラメータの値を返す。
 
-**パラメータ**: `centerimage`, `dimension`, `centerwidth`, `panorama`
+**パラメータ**（2026-07 プローブで 4→13 個に拡張）:
+`centerimage`, `dimension`, `centerwidth`, `panorama`,
+`cinemaeq`, `loudness`, `dyncomp`, `dialogcontrol`, `lfe`,
+`imax`, `auro3dmode`, `delaytime`, `roomsize`
 
 ```xml
 <!-- Sample 1: WARFARE / Dolby Atmos モード — DSP パラメータ無効 -->
@@ -1112,7 +1136,20 @@ L/R チャンネルレベルの状態を返す。
 <param name="panorama" control="0"></param>
 ```
 
-> Dolby Atmos モードではすべて `control="0"`（無効）。Stereo/Multi Ch Stereo 等のモードで有効になる。
+```xml
+<!-- Multi Ch In モード時の拡張パラメータ例 (2026-07) -->
+<param name="cinemaeq" control="2">0</param>
+<param name="loudness" control="2">0</param>
+<param name="dyncomp" control="1">0</param>
+<param name="lfe" control="2">0</param>
+<!-- dialogcontrol / imax / auro3dmode / delaytime / roomsize は control="0" -->
+```
+
+> モードにより有効パラメータが変わる（Dolby Atmos では旧 4 パラメータすべて
+> `control="0"`）。認識されない候補（`speakervirtualizer`, `centerspread`,
+> `dtsneuralx`, `subwoofermode`, `effectlevel` 等）は Deviceinfo に機能として
+> 存在するが 0300 パラメータ名としては不通 — telnet 照会（`PSVSS ?` `PSCES ?`
+> `PSNEURAL ?` 等）で代替できる。
 
 ---
 
@@ -1122,19 +1159,24 @@ L/R チャンネルレベルの状態を返す。
 
 Audyssey の主要設定を返す。
 
-**パラメータ**: `dynamiceq`, `reflevoffset`, `dynamicvol`, `multeq`
+**パラメータ**: `dynamiceq`, `reflevoffset`, `dynamicvol`, `multeq`,
+`audysseylfc`（第5パラメータは 2026-07 プローブで解明）
 
 ```xml
 <param name="dynamiceq" control="2">0</param>
 <param name="reflevoffset" control="1">0</param>
 <param name="dynamicvol" control="2">0</param>
 <param name="multeq" control="2">3</param>
+<param name="audysseylfc" control="2">0</param>
 ```
 
 - `dynamiceq`: `0` = OFF, `1` = ON
 - `reflevoffset`: リファレンスレベルオフセット（0, 5, 10, 15 dB）
 - `dynamicvol`: `0` = OFF, `1` = Light, `2` = Medium, `3` = Heavy
-- `multeq`: `0` = OFF, `1` = Audyssey, `2` = Flat, `3` = Audyssey Reference（XT32）
+- `multeq`: `0` = OFF, `1` = Flat, `2` = L/R Bypass, `3` = Audyssey Reference（XT32）
+  ※ 数値→表示名は Deviceinfo.xml の `Audyssey/MultEq/List` が正
+- `audysseylfc`: `0` = OFF, `1` = ON（LFC = Low Frequency Containment。
+  Containment Amount は 0300 では不通、telnet `PSCNTAMT ?` で取得可能）
 
 ```xml
 <!-- Sample 2: Bladerunner 2049 / IMAX DTS 再生中 — multeq が強制 OFF -->
@@ -1322,32 +1364,42 @@ HDMI 設定を返す。
 
 ---
 
-## 動作確認できなかったコマンド（0300 形式）
+## 2026-07 プローブで解明したコマンド（0300 形式）
 
-以下のコマンドは AppCommand0300.xml で認識されるが、テスト済みの全パラメータ名で空リストまたは `<CMD ERR>` を返す。
+Deviceinfo.xml の FuncName から候補を導出し一括送信する方式で、旧「パラメータ名
+不明」11 コマンドのうち **5 個を解明**した。
 
-### 空リスト返却（パラメータ名が不明）
+| コマンド | パラメータ | 返却例 | 意味 |
+|----------|-----------|--------|------|
+| `GetDialogEnhancer` | **`mode`** | `0` | 0=OFF, 1=Low, 2=Medium, 3=High |
+| `GetEQSetting` | **`speakerselection`** | `3` | 1=L/R, 2=Each, 3=All |
+| `GetEQOtherFunc` | **`curvecopy`** | `1` | カーブコピー可否 |
+| `GetSetupLock` | **`lock`** | `0` | 0=解除, 1=ロック中 |
+| `GetInputSelect` | **`inputmode`** | `1` | 0=No Input, 1=Auto, 2=HDMI, 3=Digital, 4=Analog, 5=7.1CH IN, 6=ARC, 7=eARC |
 
-| コマンド | テスト済みパラメータ |
-|----------|---------------------|
-| `GetDialogEnhancer` | `dialogenhancer`, `enhancer`, `level`, `dialenh`, `dialog`, `dialoglevel`, `dialoglift`, `centerspread` (DTS:X IMAX 再生中も空) |
-| `GetDynCompList` | `dyncompall`, `dyncomp`, `compression`, `compmode` (DTS:X IMAX 再生中も空) |
-| `GetIMAXList` | `imaxall`, `imaxlist`, `imax`, `imaxmode`, `imaxstatus` (IMAX Enhanced 再生中も空) |
-| `GetEQSetting` | `eqsetting`, `eqall`, `eqstatus`, `eqmode`, `eqon`, `graphiceq` |
-| `GetEQOtherFunc` | `eqother`, `otherfunc`, `subwoofer`, `multieq` |
-| `GetSetupLock` | `setuplock`, `lockall` |
-| `GetInputSelect` | `inputselect`, `input` |
-| `GetFirmware` | `firmware`, `version`, `firmwareversion`, `fw`, `main`, `sub` |
-| `GetIpScalerList` | `ipscaler`, `scalerlist`, `iscaler` |
-| `GetResolutionAnalogList` | `resolutionanalog`, `analogresall` |
-| `GetAudysseyEQCurveType` | `curveall`, `curvetype`, `eqcurve`, `flat`, `bypasslr`, `containment` |
+補足:
+
+- `GetEQParameter` は `eqparamall` 指定で 9 バンド分（パラメータ名 `1`〜`9`）を返す
+- `GetEQAdjustChList` は `adjustch` で動作
+- `GetResolutionHDMIList` / `GetResolutionAnalogList` は**送ったパラメータ名を
+  そのままエコーする**挙動（ビデオプロセッシング無効時は全て `control="0"` 値 `1`）
+
+## 未解明のまま残るコマンド（0300 形式）
+
+| コマンド | 状況 | 代替手段 |
+|----------|------|---------|
+| `GetDynCompList` | 全候補で空リスト | `GetSurroundParameter` の `dyncomp` / telnet `PSDRC ?` |
+| `GetIMAXList` | 全候補で空リスト（IMAX 再生中も） | — |
+| `GetFirmware` | 全候補で空リスト | telnet `SSINFFRM ?` / ajax `general/Firmware` |
+| `GetIpScalerList` | 全候補で空リスト | ajax `video/OutputSettings` |
+| `GetAudysseyEQCurveType` | 全候補で空リスト | — |
 
 ### CMD ERR 返却
 
 | コマンド | 備考 |
 |----------|------|
 | `GetStatus` | 空リスト・パラメータ指定の両方で `<CMD ERR>` |
-| `GetExternalContol` | 空リスト・パラメータ指定の両方で `<CMD ERR>` |
+| `GetExternalContol` | 空リスト・パラメータ指定の両方で `<CMD ERR>`（2026-07 再確認） |
 | `GetDeleteSource` | 空リスト・パラメータ指定の両方で `<CMD ERR>` — `GetDeletedSource`（AppCommand.xml）を使用 |
 
 ---
@@ -1380,7 +1432,10 @@ HDMI 設定を返す。
 | `GetPictureMode` | ビデオ | ピクチャーモード状態 |
 | `GetVideoSelect` | ビデオ | ビデオセレクト状態 |
 
-### AppCommand0300.xml（データ返却確認済み: 19 コマンド）
+### AppCommand0300.xml（データ返却確認済み: 28 コマンド / 2026-07 更新）
+
+Deviceinfo.xml の `Commands` 宣言による正式サポート Get コマンドは全 35 個。
+うち 28 個がデータ返却確認済み、5 個が未解明、2 個が CMD ERR。
 
 | コマンド | パラメータ | カテゴリ |
 |----------|-----------|---------|
@@ -1389,21 +1444,35 @@ HDMI 設定を返す。
 | `GetBassSync` | `basssync` | オーディオ |
 | `GetBassTreble` | `bass`, `treble` | オーディオ |
 | `GetRestorerMode` | `mode` | オーディオ |
+| `GetDialogEnhancer` | `mode` ★ | オーディオ |
 | `GetVideoInfo` | `videooutput`, `hdmisigin`, `hdmisigout` | ビデオ |
 | `GetOutputSettings` | `videomode` | ビデオ |
-| `GetResolutionHDMIList` | `resolution`, `hdmiresolution`, `resolutionlist` | ビデオ |
+| `GetResolutionHDMIList` | `resolution`, `hdmiresolution`, `resolutionlist`（エコー挙動） | ビデオ |
+| `GetResolutionAnalogList` | `resolutionanalog` 等（エコー挙動）★ | ビデオ |
 | `GetInputSignal` | `inputsigall` | 入力信号 |
+| `GetInputSelect` | `inputmode` ★ | 入力 |
 | `GetActiveSpeaker` | `activespall` | スピーカー |
 | `GetLRchLevel` | `lrchlevel` | スピーカー |
 | `GetSoundMode` | `movie`, `music`, `game`, `pure` | サラウンド |
 | `GetSoundModeList` | `genrelist` | サラウンド |
-| `GetSurroundParameter` | `centerimage`, `dimension`, `centerwidth`, `panorama` | サラウンド |
-| `GetAudyssey` | `dynamiceq`, `reflevoffset`, `dynamicvol`, `multeq` | Audyssey |
+| `GetSurroundParameter` | 13 個（`centerimage`, `dimension`, `centerwidth`, `panorama`, `cinemaeq`, `loudness`, `dyncomp`, `dialogcontrol`, `lfe`, `imax`, `auro3dmode`, `delaytime`, `roomsize`）★ | サラウンド |
+| `GetAudyssey` | `dynamiceq`, `reflevoffset`, `dynamicvol`, `multeq`, `audysseylfc` ★ | Audyssey |
 | `GetAudyssyInfo` | `dynamiceq`, `dynamicvol` | Audyssey |
-| `GetEQParameter` | `eqparam` / `eqparamall` | EQ |
+| `GetEQParameter` | `eqparamall`（`1`〜`9` のバンド値が返る） | EQ |
 | `GetEQAdjustChList` | `adjustch` | EQ |
+| `GetEQSetting` | `speakerselection` ★ | EQ |
+| `GetEQOtherFunc` | `curvecopy` ★ | EQ |
+| `GetSetupLock` | `lock` ★ | システム |
 | `GetHideSources` | (空リスト可) | ソース |
 | `GetSourceRename` | (空リスト可) | ソース |
 | `GetNetworkInfo` | `dhcp`, `ssid`, `connection` | システム |
 | `GetHdmiSetup` | `audioout` | システム |
 | `GetUpdateInfo` | `status` | システム |
+
+★ = 2026-07 実機プローブで解明・拡張。
+
+### その他の読み取りデータソース
+
+10443 ajax API / telnet(23) 照会 / UPnP(60006) / HEOS(1255) の詳細は
+[api-notes.md](api-notes.md) の「追加データソース」章を参照。一括収集は
+`tools/probe_all.py`。

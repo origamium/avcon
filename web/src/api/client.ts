@@ -1,4 +1,4 @@
-import type { AVRStatus, SoundModeEntry, SourceEntry } from '../types/avr'
+import type { AVRStatus, HomeKitInfo, SoundModeEntry, SourceEntry } from '../types/avr'
 
 const BASE = '/api'
 
@@ -25,6 +25,7 @@ export const getSoundModes = () =>
   fetchJSON<{ genre: number; modes: SoundModeEntry[] }>('/sound-modes')
 export const getSources = () =>
   fetchJSON<{ sources: SourceEntry[] }>('/sources')
+export const getHomeKit = () => fetchJSON<HomeKitInfo>('/homekit')
 
 // 制御
 export const setPower = (zone: number, state: 'on' | 'standby') =>

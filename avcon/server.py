@@ -5,25 +5,43 @@ from __future__ import annotations
 import dataclasses
 import os
 import threading
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from avcon.client import DenonAPIError, DenonAVR
+from avcon.snapshot import SECTIONS, collect_snapshot
 
 load_dotenv()
 
 _HOST = os.getenv("D_AVAMP_IP", "192.168.1.23")
 _avr = DenonAVR(_HOST)
 _lock = threading.Lock()
+_HOMEKIT_ENABLED = os.getenv("HOMEKIT_ENABLED", "0") == "1"
 
-app = FastAPI(title="avcon", version="0.1.0")
+
+@asynccontextmanager
+async def _lifespan(app: FastAPI):
+    """HOMEKIT_ENABLED=1 のとき HomeKit 連携を起動/停止する。"""
+    if _HOMEKIT_ENABLED:
+        from avcon.homekit import start_homekit
+
+        start_homekit(_avr, _lock)
+    yield
+    if _HOMEKIT_ENABLED:
+        from avcon.homekit import stop_homekit
+
+        stop_homekit()
+
+
+app = FastAPI(title="avcon", version="0.1.0", lifespan=_lifespan)
 
 # 開発時 CORS
 app.add_middleware(
@@ -115,6 +133,35 @@ def get_sources() -> dict:
                 "display_name": rename.get(entry.name, entry.name),
             })
     return {"sources": sources}
+
+
+@app.get("/api/homekit")
+def get_homekit() -> dict:
+    """HomeKit ペアリング状態。無効時は enabled=false のみ返す。"""
+    if not _HOMEKIT_ENABLED:
+        return {"enabled": False}
+    from avcon.homekit import pairing_info
+
+    return {"enabled": True, **pairing_info()}
+
+
+@app.get("/api/homekit/qr.svg")
+def get_homekit_qr() -> Response:
+    """ペアリング用 QR コード(SVG)。未ペア稼働中のみ 200。"""
+    if not _HOMEKIT_ENABLED:
+        raise HTTPException(status_code=404, detail="HomeKit 連携が無効です")
+    import io
+
+    import pyqrcode
+
+    from avcon.homekit import pairing_info
+
+    info = pairing_info()
+    if not info["running"] or info["paired"] or not info["setup_uri"]:
+        raise HTTPException(status_code=404, detail="ペアリング用 QR は現在利用できません")
+    buf = io.BytesIO()
+    pyqrcode.create(info["setup_uri"]).svg(buf, scale=5)
+    return Response(content=buf.getvalue(), media_type="image/svg+xml")
 
 
 # --- 制御 API ---
@@ -209,6 +256,36 @@ def set_surround(req: SurroundRequest) -> dict:
     """サラウンドモード切替。"""
     _call(_avr.select_surround_mode, req.mode)
     return {"ok": True}
+
+
+# --- 全量スナップショット API (読み取り専用) ---
+
+_caps_cache: dict | None = None
+
+
+@app.get("/api/capabilities")
+def get_capabilities() -> dict:
+    """Deviceinfo.xml 機能カタログ(デコード辞書・値域・ゾーン能力)。初回取得後キャッシュ。"""
+    global _caps_cache
+    if _caps_cache is None:
+        caps = _call(_avr.get_device_capabilities)
+        _caps_cache = _dc_to_dict(caps)
+    return _caps_cache
+
+
+@app.get("/api/snapshot")
+def get_snapshot(sections: str = "") -> dict:
+    """全データソース読み取りスナップショット。
+
+    全セクションで数十秒かかる(telnet/ajax を含むため)。
+    ?sections=appcommand,status のように絞り込み可能。
+    """
+    selected = tuple(s.strip() for s in sections.split(",") if s.strip()) or SECTIONS
+    unknown = set(selected) - set(SECTIONS)
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"不明なセクション: {sorted(unknown)}")
+    with _lock:
+        return collect_snapshot(_HOST, sections=selected)
 
 
 # --- 静的ファイル配信 (本番用) ---
