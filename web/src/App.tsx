@@ -53,7 +53,7 @@ function ZoneCard({
 
 export default function App() {
   const { status, error, refresh, patch, holdPolling } = useStatus()
-  const { send } = useControl(refresh, patch, holdPolling)
+  const { send, busy } = useControl(refresh, patch, holdPolling)
   const [sources, setSources] = useState<SourceEntry[]>([])
 
   const fetchSources = useCallback(async () => {
@@ -97,7 +97,7 @@ export default function App() {
   ]
 
   return (
-    <Layout name={status.friendly_name} connected={!error}>
+    <Layout name={status.friendly_name} connected={!error} busy={busy}>
       {/* ゾーンカード */}
       {zones.map((z) => (
         <ZoneCard
