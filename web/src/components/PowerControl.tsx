@@ -1,4 +1,6 @@
 import { setPower } from '../api/client'
+import { zoneKey } from '../hooks/useControl'
+import type { SendFn } from '../hooks/useControl'
 
 export function PowerControl({
   zone,
@@ -7,13 +9,21 @@ export function PowerControl({
 }: {
   zone: number
   power: string
-  send: (fn: () => Promise<unknown>) => Promise<void>
+  send: SendFn
 }) {
   const isOn = power === 'ON'
 
   return (
     <button
-      onClick={() => send(() => setPower(zone, isOn ? 'standby' : 'on'))}
+      onClick={() =>
+        send(
+          () => setPower(zone, isOn ? 'standby' : 'on'),
+          (s) => ({
+            ...s,
+            power: { ...s.power, [zoneKey(zone)]: isOn ? 'STANDBY' : 'ON' },
+          }),
+        )
+      }
       className={`rounded-lg px-4 py-2 text-sm font-medium transition ${
         isOn
           ? 'bg-emerald-600 text-white hover:bg-emerald-700'

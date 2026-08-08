@@ -1,4 +1,4 @@
-import type { AVRStatus, HomeKitInfo, SoundModeEntry, SourceEntry } from '../types/avr'
+import type { AVRStatus, ChannelLevel, HomeKitInfo, SoundModeEntry, SourceEntry } from '../types/avr'
 
 const BASE = '/api'
 
@@ -26,6 +26,8 @@ export const getSoundModes = () =>
 export const getSources = () =>
   fetchJSON<{ sources: SourceEntry[] }>('/sources')
 export const getHomeKit = () => fetchJSON<HomeKitInfo>('/homekit')
+export const getChannelLevels = () =>
+  fetchJSON<{ channels: ChannelLevel[] }>('/channel-levels')
 
 // 制御
 export const setPower = (zone: number, state: 'on' | 'standby') =>
@@ -42,3 +44,7 @@ export const setSource = (zone: number, source: string) =>
   postJSON('/source', { zone, source })
 export const setSurround = (mode: string) =>
   postJSON('/surround', { mode })
+export const setChannelLevels = (levels: Record<string, number>) =>
+  postJSON('/channel-levels', { levels })
+export const resetChannelLevels = () =>
+  postJSON('/channel-levels', { levels: {}, reset: true })

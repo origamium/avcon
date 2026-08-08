@@ -73,6 +73,14 @@ export interface HomeKitInfo {
   setup_uri?: string | null
 }
 
+export interface ChannelLevel {
+  name: string
+  active: boolean
+  speaker_type: number
+  level: string
+  value: number
+}
+
 export interface AVRStatus {
   friendly_name: string
   power: ZonePower

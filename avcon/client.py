@@ -751,10 +751,13 @@ class DenonAVR:
         cmd = {1: "MVDOWN", 2: "Z2DOWN", 3: "Z3DOWN"}[zone]
         self._command(cmd)
 
-    def volume_set(self, level: int, zone: int = 1) -> None:
-        """Set absolute volume level (0-98, half-step with 5 suffix e.g. 335=-46.5dB)."""
+    def volume_set(self, level: float, zone: int = 1) -> None:
+        """Set absolute volume level (0-98, 0.5 step, e.g. 45.5 -> 'MV455')."""
+        if not 0 <= level <= 98:
+            raise ValueError(f"音量レベルが範囲外です: {level}")
         prefix = {1: "MV", 2: "Z2", 3: "Z3"}[zone]
-        self._command(f"{prefix}{level:02d}")
+        whole, half = divmod(round(level * 2), 2)
+        self._command(f"{prefix}{whole:02d}{'5' if half else ''}")
 
     def mute_on(self, zone: int = 1) -> None:
         """Enable mute."""
@@ -774,3 +777,14 @@ class DenonAVR:
     def select_surround_mode(self, mode: str) -> None:
         """Select surround mode (e.g. 'DOLBY ATMOS', 'STEREO', 'AUTO')."""
         self._command(f"MS{mode}")
+
+    def set_channel_level(self, channel: str, value: int) -> None:
+        """Set channel trim via CV command. value: 0-48 (24 = 0.0dB, 0.5dB steps)."""
+        if not 0 <= value <= 48:
+            raise ValueError(f"チャンネルレベルが範囲外です: {value}")
+        whole, half = divmod(value + 76, 2)
+        self._command(f"CV{channel} {whole}{'5' if half else ''}")
+
+    def channel_level_reset(self) -> None:
+        """Reset all channel trims to 0.0dB (CVZRL)."""
+        self._command("CVZRL")

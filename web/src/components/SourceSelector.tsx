@@ -1,5 +1,7 @@
 import type { SourceEntry } from '../types/avr'
 import { setSource } from '../api/client'
+import { zoneKey } from '../hooks/useControl'
+import type { SendFn } from '../hooks/useControl'
 
 export function SourceSelector({
   zone,
@@ -10,14 +12,22 @@ export function SourceSelector({
   zone: number
   current: string
   sources: SourceEntry[]
-  send: (fn: () => Promise<unknown>) => Promise<void>
+  send: SendFn
 }) {
   return (
     <div className="flex flex-wrap gap-2">
       {sources.map((s) => (
         <button
           key={s.name}
-          onClick={() => send(() => setSource(zone, s.name))}
+          onClick={() =>
+            send(
+              () => setSource(zone, s.name),
+              (st) => ({
+                ...st,
+                source: { ...st.source, [zoneKey(zone)]: s.name },
+              }),
+            )
+          }
           className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
             current === s.name
               ? 'bg-blue-600 text-white'

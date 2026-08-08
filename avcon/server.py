@@ -7,14 +7,14 @@ import os
 import threading
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from avcon.client import DenonAPIError, DenonAVR
 from avcon.snapshot import SECTIONS, collect_snapshot
@@ -174,7 +174,7 @@ class PowerRequest(BaseModel):
 
 class VolumeSetRequest(BaseModel):
     zone: int = 1
-    level: int
+    level: Annotated[float, Field(ge=0, le=98)]
 
 
 class ZoneRequest(BaseModel):
@@ -193,6 +193,11 @@ class SourceRequest(BaseModel):
 
 class SurroundRequest(BaseModel):
     mode: str
+
+
+class ChannelLevelsRequest(BaseModel):
+    levels: dict[str, Annotated[int, Field(ge=0, le=48)]] = {}
+    reset: bool = False
 
 
 @app.post("/api/power")
@@ -255,6 +260,27 @@ def set_source(req: SourceRequest) -> dict:
 def set_surround(req: SurroundRequest) -> dict:
     """サラウンドモード切替。"""
     _call(_avr.select_surround_mode, req.mode)
+    return {"ok": True}
+
+
+@app.get("/api/channel-levels")
+def get_channel_levels() -> dict:
+    """全チャンネルレベル (トリム) 取得。"""
+    return {"channels": _dc_to_dict(_call(_avr.get_channel_levels))}
+
+
+@app.post("/api/channel-levels")
+def set_channel_levels(req: ChannelLevelsRequest) -> dict:
+    """チャンネルレベル一括設定。reset=True で全チャンネル CVZRL リセット。"""
+    if req.reset:
+        _call(_avr.channel_level_reset)
+        return {"ok": True}
+    active_names = {c.name for c in _call(_avr.get_channel_levels) if c.active}
+    unknown = set(req.levels) - active_names
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"不明なチャンネル名: {sorted(unknown)}")
+    for name, value in req.levels.items():
+        _call(_avr.set_channel_level, name, value)
     return {"ok": True}
 
 

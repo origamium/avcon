@@ -1,5 +1,9 @@
+import { useState } from 'react'
 import type { ZoneVolumeInfo } from '../types/avr'
+import type { StatusPatch } from '../hooks/useStatus'
 import { setMute, setVolume, volumeDown, volumeUp } from '../api/client'
+import { zoneKey } from '../hooks/useControl'
+import type { SendFn } from '../hooks/useControl'
 
 export function VolumeControl({
   zone,
@@ -10,16 +14,42 @@ export function VolumeControl({
   zone: number
   volume: ZoneVolumeInfo
   muted: boolean
-  send: (fn: () => Promise<unknown>) => Promise<void>
+  send: SendFn
 }) {
-  // dB表示: volume - 80 (例: 34.5 → -45.5dB)
-  const db = volume.volume - 80
-  const dbStr = db <= -80 ? '---' : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
+  // volume.volume は dB (例: -34.5)。絶対値スケール(0-98)は +80
+  const [absolute, setAbsolute] = useState(volume.volume + 80)
+  // props 変化時に render 中で同期する (effect 内 setState を避ける)
+  const [lastVolume, setLastVolume] = useState(volume.volume)
+  if (volume.volume !== lastVolume) {
+    setLastVolume(volume.volume)
+    setAbsolute(volume.volume + 80)
+  }
+
+  const db = volume.volume
+  const dbStr = absolute <= 0 ? '---' : `${db > 0 ? '+' : ''}${db.toFixed(1)} dB`
+
+  // 楽観的更新パッチ: 該当ゾーンの dB 値を書き換える
+  const patchDb =
+    (f: (v: number) => number): StatusPatch =>
+    (s) => {
+      const zk = zoneKey(zone)
+      return {
+        ...s,
+        volume: { ...s.volume, [zk]: { ...s.volume[zk], volume: f(s.volume[zk].volume) } },
+      }
+    }
+
+  // コミットは onPointerUp/onKeyUp のみ (onChange 毎の送信はマスターボリュームで危険)
+  const commit = () =>
+    send(
+      () => setVolume(zone, absolute),
+      patchDb(() => absolute - 80),
+    )
 
   return (
     <div className="flex items-center gap-3">
       <button
-        onClick={() => send(() => volumeDown(zone))}
+        onClick={() => send(() => volumeDown(zone), patchDb((v) => v - 0.5))}
         className="rounded bg-zinc-800 px-2 py-1 text-sm hover:bg-zinc-700"
       >
         −
@@ -29,14 +59,14 @@ export function VolumeControl({
         min={0}
         max={98}
         step={0.5}
-        value={volume.volume}
-        onChange={(e) =>
-          send(() => setVolume(zone, parseFloat(e.target.value)))
-        }
+        value={absolute}
+        onChange={(e) => setAbsolute(Number(e.target.value))}
+        onPointerUp={commit}
+        onKeyUp={commit}
         className="h-2 flex-1 cursor-pointer accent-blue-500"
       />
       <button
-        onClick={() => send(() => volumeUp(zone))}
+        onClick={() => send(() => volumeUp(zone), patchDb((v) => v + 0.5))}
         className="rounded bg-zinc-800 px-2 py-1 text-sm hover:bg-zinc-700"
       >
         +
@@ -45,7 +75,12 @@ export function VolumeControl({
         {dbStr}
       </span>
       <button
-        onClick={() => send(() => setMute(zone, 'toggle'))}
+        onClick={() =>
+          send(
+            () => setMute(zone, 'toggle'),
+            (s) => ({ ...s, mute: { ...s.mute, [zoneKey(zone)]: !muted } }),
+          )
+        }
         className={`rounded px-2 py-1 text-xs font-medium ${
           muted
             ? 'bg-red-600 text-white'

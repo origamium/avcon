@@ -3,11 +3,13 @@ import type { SourceEntry } from './types/avr'
 import { getSources } from './api/client'
 import { useStatus } from './hooks/useStatus'
 import { useControl } from './hooks/useControl'
+import type { SendFn } from './hooks/useControl'
 import { Layout } from './components/Layout'
 import { PowerControl } from './components/PowerControl'
 import { VolumeControl } from './components/VolumeControl'
 import { SourceSelector } from './components/SourceSelector'
 import { SurroundModeSelector } from './components/SurroundModeSelector'
+import { ChannelLevels } from './components/ChannelLevels'
 import { InfoPanel } from './components/InfoPanel'
 import { ChannelGrid } from './components/ChannelGrid'
 import { HomeKitCard } from './components/HomeKitCard'
@@ -29,7 +31,7 @@ function ZoneCard({
   muted: boolean
   source: string
   sources: SourceEntry[]
-  send: (fn: () => Promise<unknown>) => Promise<void>
+  send: SendFn
 }) {
   const isOn = power === 'ON'
 
@@ -50,8 +52,8 @@ function ZoneCard({
 }
 
 export default function App() {
-  const { status, error, refresh } = useStatus()
-  const { send } = useControl(refresh)
+  const { status, error, refresh, patch, holdPolling } = useStatus()
+  const { send } = useControl(refresh, patch, holdPolling)
   const [sources, setSources] = useState<SourceEntry[]>([])
 
   const fetchSources = useCallback(async () => {
@@ -140,6 +142,11 @@ export default function App() {
       {/* サラウンドモード */}
       <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
         <SurroundModeSelector currentMode={status.surround_mode} send={send} />
+      </section>
+
+      {/* チャンネルレベル */}
+      <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+        <ChannelLevels send={send} />
       </section>
 
       {/* スピーカー / シグナル グリッド */}
