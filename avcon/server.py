@@ -22,7 +22,14 @@ from avcon.snapshot import SECTIONS, collect_snapshot
 load_dotenv()
 
 _HOST = os.getenv("D_AVAMP_IP", "192.168.1.23")
-_avr = DenonAVR(_HOST)
+_MOCK = os.getenv("D_AVAMP_MOCK", "0") == "1"
+if _MOCK:
+    from avcon.mock import MockDenonAVR
+
+    print("[WARN] モックモードで起動します (D_AVAMP_MOCK=1): 実機には接続しません")
+    _avr: Any = MockDenonAVR()
+else:
+    _avr = DenonAVR(_HOST)
 _lock = threading.Lock()
 _HOMEKIT_ENABLED = os.getenv("HOMEKIT_ENABLED", "0") == "1"
 
@@ -306,6 +313,8 @@ def get_snapshot(sections: str = "") -> dict:
     全セクションで数十秒かかる(telnet/ajax を含むため)。
     ?sections=appcommand,status のように絞り込み可能。
     """
+    if _MOCK:
+        raise HTTPException(status_code=503, detail="モックモードではスナップショットは利用できません")
     selected = tuple(s.strip() for s in sections.split(",") if s.strip()) or SECTIONS
     unknown = set(selected) - set(SECTIONS)
     if unknown:
