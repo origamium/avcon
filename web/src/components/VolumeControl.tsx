@@ -47,10 +47,10 @@ export function VolumeControl({
     )
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex items-center gap-2">
       <button
         onClick={() => send(() => volumeDown(zone), patchDb((v) => v - 0.5))}
-        className="rounded bg-zinc-800 px-2 py-1 text-sm hover:bg-zinc-700"
+        className="h-11 w-11 shrink-0 touch-manipulation select-none rounded-lg bg-zinc-800 text-lg hover:bg-zinc-700 active:bg-zinc-700"
       >
         −
       </button>
@@ -63,15 +63,15 @@ export function VolumeControl({
         onChange={(e) => setAbsolute(Number(e.target.value))}
         onPointerUp={commit}
         onKeyUp={commit}
-        className="h-2 flex-1 cursor-pointer accent-blue-500"
+        className="h-8 min-w-0 flex-1 cursor-pointer accent-blue-500"
       />
       <button
         onClick={() => send(() => volumeUp(zone), patchDb((v) => v + 0.5))}
-        className="rounded bg-zinc-800 px-2 py-1 text-sm hover:bg-zinc-700"
+        className="h-11 w-11 shrink-0 touch-manipulation select-none rounded-lg bg-zinc-800 text-lg hover:bg-zinc-700 active:bg-zinc-700"
       >
         +
       </button>
-      <span className="w-24 text-right font-mono text-sm text-zinc-300">
+      <span className="w-16 shrink-0 text-right font-mono text-xs text-zinc-300">
         {dbStr}
       </span>
       <button
@@ -81,7 +81,7 @@ export function VolumeControl({
             (s) => ({ ...s, mute: { ...s.mute, [zoneKey(zone)]: !muted } }),
           )
         }
-        className={`rounded px-2 py-1 text-xs font-medium ${
+        className={`touch-manipulation rounded-md px-3 py-2.5 text-xs font-medium ${
           muted
             ? 'bg-red-600 text-white'
             : 'bg-zinc-800 text-zinc-400 hover:bg-zinc-700'

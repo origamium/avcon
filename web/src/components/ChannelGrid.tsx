@@ -17,14 +17,11 @@ export function ChannelGrid({
   return (
     <div className="space-y-2">
       <h3 className="text-sm font-semibold text-zinc-400">{title}</h3>
-      <div
-        className="grid gap-1"
-        style={{ gridTemplateColumns: 'repeat(5, 1fr)' }}
-      >
+      <div className="grid grid-cols-4 gap-1 sm:grid-cols-5">
         {channels.map((ch, i) => (
           <div
             key={i}
-            className={`rounded px-2 py-1.5 text-center text-xs ${
+            className={`rounded px-2 py-2 text-center text-xs ${
               ch.control > 0
                 ? ACTIVE_COLOR[activeColor]
                 : 'bg-zinc-800/50 text-zinc-600'

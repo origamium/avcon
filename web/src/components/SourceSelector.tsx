@@ -28,7 +28,7 @@ export function SourceSelector({
               }),
             )
           }
-          className={`rounded-md px-3 py-1.5 text-xs font-medium transition ${
+          className={`touch-manipulation rounded-md px-3 py-2.5 text-xs font-medium transition ${
             current === s.name
               ? 'bg-blue-600 text-white'
               : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
