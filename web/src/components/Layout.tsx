@@ -12,7 +12,8 @@ export function Layout({
   children: ReactNode
 }) {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6">
+    // 横向きの iPhone でノッチ側に潜らないよう左右も safe-area を確保する
+    <div className="mx-auto max-w-5xl py-6 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))]">
       <header className="mb-6 flex items-center justify-between border-b border-zinc-800 pb-4">
         <h1 className="text-xl font-bold tracking-tight">{name || 'avcon'}</h1>
         <span className="inline-flex items-center gap-4">
@@ -32,7 +33,8 @@ export function Layout({
           </span>
         </span>
       </header>
-      <main className="space-y-6">{children}</main>
+      {/* pb: 下部固定バー(音量)の実高ぶん本文の末尾を逃がす */}
+      <main className="space-y-4 pb-[calc(8rem+env(safe-area-inset-bottom))]">{children}</main>
     </div>
   )
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { SourceEntry } from './types/avr'
 import { getSources } from './api/client'
 import { useStatus } from './hooks/useStatus'
-import { useControl } from './hooks/useControl'
+import { useControl, zoneKey } from './hooks/useControl'
 import type { SendFn } from './hooks/useControl'
 import { Layout } from './components/Layout'
 import { PowerControl } from './components/PowerControl'
@@ -23,6 +23,7 @@ function ZoneCard({
   source,
   sources,
   send,
+  hideVolume = false,
 }: {
   label: string
   zone: number
@@ -32,6 +33,8 @@ function ZoneCard({
   source: string
   sources: SourceEntry[]
   send: SendFn
+  /** メインゾーンは音量を下部固定バーへ出すのでカード内には描画しない */
+  hideVolume?: boolean
 }) {
   const isOn = power === 'ON'
 
@@ -43,7 +46,9 @@ function ZoneCard({
       </div>
       {isOn && (
         <>
-          <VolumeControl zone={zone} volume={volume} muted={muted} send={send} />
+          {!hideVolume && (
+            <VolumeControl zone={zone} volume={volume} muted={muted} send={send} />
+          )}
           <SourceSelector zone={zone} current={source} sources={sources} send={send} />
         </>
       )}
@@ -90,32 +95,66 @@ export default function App() {
     )
   }
 
-  const zones = [
-    { key: 'zone1' as const, label: 'メインゾーン', zone: 1 },
-    { key: 'zone2' as const, label: 'Zone 2', zone: 2 },
-    { key: 'zone3' as const, label: 'Zone 3', zone: 3 },
-  ]
+  const mainOn = status.power.zone1 === 'ON'
+  const cardCls = 'rounded-xl border border-zinc-800 bg-zinc-900'
+  const summaryCls =
+    'cursor-pointer touch-manipulation select-none px-4 py-4 text-sm text-zinc-400'
 
   return (
     <Layout name={status.friendly_name} connected={!error} busy={busy}>
-      {/* ゾーンカード */}
-      {zones.map((z) => (
-        <ZoneCard
-          key={z.key}
-          label={z.label}
-          zone={z.zone}
-          power={status.power[z.key]}
-          volume={status.volume[z.key]}
-          muted={status.mute[z.key]}
-          source={status.source[z.key]}
-          sources={sources}
-          send={send}
-        />
-      ))}
+      {/* メインゾーン (音量は下部固定バー側) */}
+      <ZoneCard
+        label="メインゾーン"
+        zone={1}
+        power={status.power.zone1}
+        volume={status.volume.zone1}
+        muted={status.mute.zone1}
+        source={status.source.zone1}
+        sources={sources}
+        send={send}
+        hideVolume
+      />
 
-      {/* オーディオ / ビデオ情報 */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
+      {/* サブゾーン: 実機APIに「そのゾーンが未使用か」の情報が無いので隠さず畳む */}
+      <details className={cardCls}>
+        <summary className={summaryCls}>サブゾーン (Zone 2 / Zone 3)</summary>
+        <div className="space-y-4 p-4 pt-0">
+          {[2, 3].map((z) => {
+            const zk = zoneKey(z)
+            return (
+              <ZoneCard
+                key={zk}
+                label={`Zone ${z}`}
+                zone={z}
+                power={status.power[zk]}
+                volume={status.volume[zk]}
+                muted={status.mute[zk]}
+                source={status.source[zk]}
+                sources={sources}
+                send={send}
+              />
+            )
+          })}
+        </div>
+      </details>
+
+      {/* サラウンドモード */}
+      <details className={cardCls}>
+        <summary className={summaryCls}>サラウンド — {status.surround_mode}</summary>
+        <div className="p-4 pt-0">
+          <SurroundModeSelector currentMode={status.surround_mode} send={send} />
+        </div>
+      </details>
+
+      {/* チャンネルレベル (ノーランモードへ1タップで届くよう畳まない) */}
+      <section className={`${cardCls} p-4`}>
+        <ChannelLevels send={send} />
+      </section>
+
+      {/* 詳細情報: 表示専用なのでまとめて畳む */}
+      <details className={cardCls}>
+        <summary className={summaryCls}>詳細情報 — {status.audio.signal || '---'}</summary>
+        <div className="grid gap-6 p-4 pt-0 md:grid-cols-2">
           <InfoPanel
             title="オーディオ情報"
             rows={[
@@ -126,8 +165,6 @@ export default function App() {
               ['サンプルレート', status.audio.sample_rate],
             ]}
           />
-        </section>
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
           <InfoPanel
             title="ビデオ情報"
             rows={[
@@ -136,30 +173,26 @@ export default function App() {
               ['出力モード', status.video.output],
             ]}
           />
-        </section>
-      </div>
-
-      {/* サラウンドモード */}
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-        <SurroundModeSelector currentMode={status.surround_mode} send={send} />
-      </section>
-
-      {/* チャンネルレベル */}
-      <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
-        <ChannelLevels send={send} />
-      </section>
-
-      {/* スピーカー / シグナル グリッド */}
-      <div className="grid gap-6 md:grid-cols-2">
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
           <ChannelGrid title="アクティブスピーカー" channels={status.active_speaker} activeColor="emerald" />
-        </section>
-        <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4">
           <ChannelGrid title="入力信号" channels={status.input_signal} activeColor="blue" />
-        </section>
-      </div>
+        </div>
+      </details>
 
       <HomeKitCard />
+
+      {/* 下部固定バー: 最頻操作の音量/MUTE を常に親指の下に置く */}
+      {mainOn && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-zinc-800 bg-zinc-950/95 pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] backdrop-blur">
+          <div className="mx-auto max-w-5xl">
+            <VolumeControl
+              zone={1}
+              volume={status.volume.zone1}
+              muted={status.mute.zone1}
+              send={send}
+            />
+          </div>
+        </div>
+      )}
     </Layout>
   )
 }
