@@ -53,10 +53,20 @@ export function useStatus() {
       }
     }
 
+    // 復帰直後は最大3秒古い状態を掴んでいる。古い power のまま電源を押すと逆コマンドが飛ぶので即取り直す
+    // (抑止窓中は楽観的更新を巻き戻してしまうため poll と同じガードを通す)
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() >= suppressUntilRef.current) {
+        refresh()
+      }
+    }
+    document.addEventListener('visibilitychange', onVisible)
+
     poll()
     return () => {
       active = false
       clearTimeout(timerRef.current)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [refresh])
 
