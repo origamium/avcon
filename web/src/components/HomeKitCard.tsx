@@ -31,28 +31,25 @@ export function HomeKitCard() {
     }
   }, [])
 
-  if (!info || !info.enabled || !info.running) return null
+  // ペアリング済みなら用済み。狭いスマホ画面に死んだ1行を残さない
+  if (!info || !info.enabled || !info.running || info.paired) return null
 
   return (
     <section className="rounded-xl border border-zinc-800 bg-zinc-900 p-4 space-y-3">
       <h3 className="text-sm font-semibold text-zinc-400">HomeKit 連携</h3>
-      {info.paired ? (
-        <p className="text-sm text-emerald-400">ペアリング済みです</p>
-      ) : (
-        <div className="flex items-center gap-4">
-          <img
-            src="/api/homekit/qr.svg"
-            alt="HomeKit ペアリング用 QR コード"
-            className="h-32 w-32 rounded-lg bg-white p-2"
-          />
-          <div className="text-sm text-zinc-300">
-            <p>ホーム App →「アクセサリを追加」で QR をスキャンしてください</p>
-            {info.pincode && (
-              <p className="mt-1 font-mono text-xs text-zinc-500">コード: {info.pincode}</p>
-            )}
-          </div>
+      <div className="flex items-center gap-4">
+        <img
+          src="/api/homekit/qr.svg"
+          alt="HomeKit ペアリング用 QR コード"
+          className="h-32 w-32 rounded-lg bg-white p-2"
+        />
+        <div className="text-sm text-zinc-300">
+          <p>ホーム App →「アクセサリを追加」で QR をスキャンしてください</p>
+          {info.pincode && (
+            <p className="mt-1 font-mono text-xs text-zinc-500">コード: {info.pincode}</p>
+          )}
         </div>
-      )}
+      </div>
     </section>
   )
 }

@@ -57,10 +57,10 @@ export function SurroundModeSelector({
           <button
             key={m.number}
             onClick={() => choose(m)}
-            className={`touch-manipulation rounded-md px-3 py-2.5 text-xs font-medium transition ${
+            className={`touch-manipulation select-none rounded-md px-4 py-3 text-sm font-medium transition ${
               isSelected(m)
                 ? 'bg-purple-600 text-white'
-                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+                : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 active:bg-zinc-700'
             }`}
           >
             {m.name}

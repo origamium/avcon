@@ -165,7 +165,7 @@ export function ChannelLevels({ send }: { send: SendFn }) {
         <h3 className="text-sm font-semibold text-zinc-400">チャンネルレベル</h3>
         <button
           onClick={handleReset}
-          className="touch-manipulation rounded-md bg-zinc-800 px-3 py-2 text-xs text-zinc-400 hover:bg-red-900 hover:text-red-200"
+          className="touch-manipulation select-none rounded-md bg-zinc-800 px-4 py-3 text-xs text-zinc-400 hover:bg-red-900 hover:text-red-200 active:bg-red-900"
         >
           全リセット
         </button>
@@ -207,7 +207,7 @@ export function ChannelLevels({ send }: { send: SendFn }) {
             </button>
           </div>
           <details>
-            <summary className="cursor-pointer px-3 py-2 text-xs text-zinc-500">
+            <summary className="cursor-pointer touch-manipulation select-none px-3 py-3 text-sm text-zinc-500">
               個別調整
             </summary>
             <div className="space-y-2 px-3 pb-3">
@@ -225,8 +225,11 @@ export function ChannelLevels({ send }: { send: SendFn }) {
                       setValues((v) => ({ ...v, [name]: Number(e.target.value) }))
                     }}
                     onPointerUp={(e) => commitOne(name, Number(e.currentTarget.value))}
+                    // ジェスチャを奪われたら送信せず実値を取り直す (ローカル値のズレを残さない)
+                    onPointerCancel={() => fetchLevels()}
                     onKeyUp={(e) => commitOne(name, Number(e.currentTarget.value))}
-                    className="h-8 min-w-0 flex-1 cursor-pointer accent-blue-500"
+                    // touch-pan-y: 横ドラッグは掴みつつ縦スクロールはページに渡す (縦積みリストのため)
+                    className="h-8 min-w-0 flex-1 touch-pan-y cursor-pointer accent-blue-500"
                   />
                   <span className="w-16 text-right font-mono text-sm text-zinc-300">
                     {dbLabel(values[name] ?? 24)}

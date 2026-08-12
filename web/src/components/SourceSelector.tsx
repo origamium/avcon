@@ -28,10 +28,10 @@ export function SourceSelector({
               }),
             )
           }
-          className={`touch-manipulation rounded-md px-3 py-2.5 text-xs font-medium transition ${
+          className={`touch-manipulation select-none rounded-md px-4 py-3 text-sm font-medium transition ${
             current === s.name
               ? 'bg-blue-600 text-white'
-              : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700'
+              : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-700 active:bg-zinc-700'
           }`}
         >
           {s.display_name}
