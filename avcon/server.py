@@ -336,4 +336,5 @@ if _DIST.is_dir():
         file_path = _DIST / full_path
         if file_path.is_file():
             return FileResponse(file_path)
-        return FileResponse(_DIST / "index.html")
+        # ホーム画面から standalone 起動するとリロード手段が無いため常に取り直す
+        return FileResponse(_DIST / "index.html", headers={"Cache-Control": "no-store"})

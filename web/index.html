@@ -2,7 +2,16 @@
 <html lang="ja" class="dark">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: これが無いと env(safe-area-inset-*) が常に 0 になり下部固定バーがホームインジケータに潜る -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- ネイティブUI(スクロールバー / confirm ダイアログ)をダークに揃える -->
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#09090b" />
+    <!-- ホーム画面に追加したときアドレスバー無しで起動する -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>avcon</title>
   </head>
   <body class="bg-zinc-950 text-zinc-100">

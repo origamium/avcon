@@ -1,1 +1,6 @@
 @import "tailwindcss";
+
+/* タップ時の半透明矩形ハイライトを消す (角丸を無視して暗所で目立つ。対応ユーティリティが無いのでここに置く) */
+html {
+  -webkit-tap-highlight-color: transparent;
+}
